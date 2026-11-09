@@ -41,6 +41,11 @@ params:
    # --- Heatmap configuration ---
   heatmap_type: "complete | all_classes | selected_classes"
   heatmap_selected_classes: "class1 | class2"
+
+  # --- Genome plot configuration ---
+  generate_genome_plot: FALSE
+  gtf: "path/to/annotation.gtf"
+  genome_chromosomes: "I,II,III,IV,V,X"
 ---
 
 ```{r,echo=FALSE,include=FALSE,warning=FALSE}
@@ -1171,6 +1176,229 @@ for (i in seq_len(ncol(combinations))) {
 
 
 `r paste(knit(text = ma_out),collapse = '\n')`
+
+\newpage
+
+## Genome Plots {.tabset}
+
+Genome plots show the log₂ fold change of each gene at its position along each chromosome for a given contrast between experimental conditions. Gene positions are taken from the GTF file given in the YAML parameter file; genes are matched to the GTF by gene ID, or by gene name when the ID is not found.
+
+Genes passing the adjusted p-value threshold are shown in <strong>red</strong> (up) or <strong>blue</strong> (down); all other genes are shown in light grey behind them. Bar width follows gene length, with a minimum of 0.2% of the chromosome (or 30 kb) so that short genes remain visible. The plots are rendered with the <strong>plotly</strong> package: hover over a bar for the gene, fold change, adjusted p-value, condition means and coordinates; drag to zoom and double-click to reset.
+
+```{r,include=FALSE,message=FALSE}
+
+# ---- Genome plot setup ----
+if (isTRUE(params$generate_genome_plot)) {
+
+  if (!file.exists(params$gtf)) {
+    stop("generate_genome_plot is TRUE but the GTF file was not found: ", params$gtf, call. = FALSE)
+  }
+
+  # ---- Gene coordinates from the GTF ----
+  gtf_attr <- function(attrs, key) {
+    out <- rep(NA_character_, length(attrs))
+    hit <- grepl(paste0(key, ' "'), attrs, fixed = TRUE)
+    out[hit] <- sub(paste0('.*', key, ' "([^"]+)".*'), "\\1", attrs[hit])
+    out
+  }
+
+  gtf_lines <- readLines(params$gtf)
+  gtf_lines <- gtf_lines[!startsWith(gtf_lines, "#")]
+  gtf_fields <- strsplit(gtf_lines, "\t", fixed = TRUE)
+  rm(gtf_lines)
+
+  # Use "gene" rows when the GTF has them; otherwise span all rows of each gene
+  gtf_type <- vapply(gtf_fields, `[`, "", 3)
+  if (any(gtf_type == "gene")) {
+    gtf_fields <- gtf_fields[gtf_type == "gene"]
+  }
+
+  gtf_df <- data.frame(
+    gene_id = gtf_attr(vapply(gtf_fields, `[`, "", 9), "gene_id"),
+    gene_name = gtf_attr(vapply(gtf_fields, `[`, "", 9), "gene_name"),
+    chr = vapply(gtf_fields, `[`, "", 1),
+    start = as.integer(vapply(gtf_fields, `[`, "", 4)),
+    end = as.integer(vapply(gtf_fields, `[`, "", 5)),
+    strand = vapply(gtf_fields, `[`, "", 7),
+    stringsAsFactors = FALSE
+  )
+  rm(gtf_fields, gtf_type)
+
+  # ---- One row per gene (start / end span all of its rows) ----
+  gtf_df <- gtf_df[!is.na(gtf_df$gene_id), ]
+  gene_start <- tapply(gtf_df$start, gtf_df$gene_id, min)
+  gene_end <- tapply(gtf_df$end, gtf_df$gene_id, max)
+  gtf_df <- gtf_df[!duplicated(gtf_df$gene_id), ]
+  gtf_df$start <- as.integer(gene_start[gtf_df$gene_id])
+  gtf_df$end <- as.integer(gene_end[gtf_df$gene_id])
+
+  # ---- Chromosomes to plot ----
+  genome_chrs <- trimws(strsplit(params$genome_chromosomes, ",")[[1]])
+  genome_chrs <- genome_chrs[genome_chrs != ""]
+  if (length(genome_chrs) == 0) {
+    genome_chrs <- unique(gtf_df$chr)
+  }
+  if (!all(genome_chrs %in% gtf_df$chr)) {
+    stop("genome_chromosomes not found in the GTF: ",
+         paste(setdiff(genome_chrs, gtf_df$chr), collapse = ", "), call. = FALSE)
+  }
+  chr_len <- tapply(gtf_df$end, gtf_df$chr, max)
+
+  # ---- Match genes to coordinates (gene ID, then unique gene name) ----
+  gene_coord_row <- match(rownames(cts), gtf_df$gene_id)
+  unique_names <- gtf_df$gene_name[!is.na(gtf_df$gene_name) & !duplicated(gtf_df$gene_name) &
+                                   !duplicated(gtf_df$gene_name, fromLast = TRUE)]
+  by_name <- is.na(gene_coord_row) & rownames(cts) %in% unique_names
+  gene_coord_row[by_name] <- match(rownames(cts)[by_name], gtf_df$gene_name)
+
+  gene_coords <- gtf_df[gene_coord_row, c("chr", "start", "end", "strand")]
+  rownames(gene_coords) <- rownames(cts)
+
+  n_placed <- sum(gene_coords$chr %in% genome_chrs)
+}
+
+# ---- Genome plot helper ----
+genome_input <- function(res, group1, group2) {
+
+  # ---- Genes with coordinates on the selected chromosomes ----
+  g <- data.frame(
+    id = rownames(res),
+    log2FoldChange = res$log2FoldChange,
+    padj = res$padj,
+    mean1 = rowMeans(cts[rownames(res), rownames(sample_table)[which(sample_table == as.character(group1))], drop = FALSE]),
+    mean2 = rowMeans(cts[rownames(res), rownames(sample_table)[which(sample_table == as.character(group2))], drop = FALSE]),
+    gene_coords[rownames(res), ],
+    stringsAsFactors = FALSE
+  )
+  g <- g[g$chr %in% genome_chrs & !is.na(g$log2FoldChange), ]
+
+  g$sig <- !is.na(g$padj) & g$padj < params$p_value_threshold
+  g$mid <- (g$start + g$end) / 2
+
+  # ---- Hover text ----
+  fold_change <- ifelse(g$log2FoldChange >= 0, 2 ^ g$log2FoldChange, -1 / (2 ^ g$log2FoldChange))
+  g$hover <- paste0(
+    "<b>", cts_names[g$id], "</b>",
+    ifelse(cts_names[g$id] != g$id, paste0("<br>", g$id), ""),
+    if (!is.null(class_names)) paste0("<br>Class: ", class_names[g$id]) else "",
+    "<br>Chr ", g$chr, ":", format(g$start, big.mark = ",", trim = TRUE),
+    "-", format(g$end, big.mark = ",", trim = TRUE), " (", g$strand, ")",
+    "<br>log2FC: ", round(g$log2FoldChange, 3),
+    "<br>Fold change: ", round(fold_change, 3),
+    "<br>padj: ", ifelse(is.na(g$padj), "NA", signif(g$padj, 3)),
+    "<br>Mean ", group1, ": ", round(g$mean1, 1),
+    "<br>Mean ", group2, ": ", round(g$mean2, 1)
+  )
+
+  # ---- One panel per chromosome ----
+  panels <- lapply(genome_chrs, function(chrom) {
+
+    len <- unname(chr_len[chrom])
+    chr_genes <- g[g$chr == chrom, ]
+    chr_genes$w <- pmax(chr_genes$end - chr_genes$start, max(len * 0.002, 30000))
+    sig_genes <- chr_genes[chr_genes$sig, ]
+    ns_genes <- chr_genes[!chr_genes$sig, ]
+    ticks <- seq(0, len, by = if (len > 2e7) 5e6 else 2e6)
+
+    plot_ly(height = 280 * length(genome_chrs), width = 1000) %>%
+      # not significant genes behind, light grey
+      add_bars(data = ns_genes, x = ~mid, y = ~log2FoldChange, width = ~w,
+               marker = list(color = "#D3D3D3", opacity = 0.6, line = list(width = 0)),
+               text = ~hover, hoverinfo = "text", textposition = "none", showlegend = FALSE) %>%
+      add_bars(data = sig_genes, x = ~mid, y = ~log2FoldChange, width = ~w,
+               marker = list(color = ifelse(sig_genes$log2FoldChange > 0, "#D6604D", "#4393C3"),
+                             opacity = 0.85, line = list(width = 0)),
+               text = ~hover, hoverinfo = "text", textposition = "none", showlegend = FALSE) %>%
+      layout(
+        xaxis = list(range = c(0, len * 1.01), tickvals = ticks, ticktext = paste0(ticks / 1e6, " Mb"),
+                     zeroline = FALSE, showgrid = FALSE),
+        yaxis = list(title = "log₂FC", zeroline = TRUE, zerolinecolor = "black", showgrid = FALSE),
+        annotations = list(list(
+          text = paste0("<b>Chr ", chrom, "</b>  —  padj < ", params$p_value_threshold, ": ", nrow(sig_genes),
+                        " (", sum(sig_genes$log2FoldChange > 0), " up / ", sum(sig_genes$log2FoldChange < 0), " down)",
+                        "  |  not significant: ", nrow(ns_genes)),
+          xref = "paper", yref = "paper", x = 0, y = 1, xanchor = "left", yanchor = "bottom",
+          showarrow = FALSE, font = list(size = 13)))
+      )
+  })
+
+  subplot(panels, nrows = length(genome_chrs), shareX = FALSE, titleY = TRUE, margin = c(0, 0, 0.035, 0.035)) %>%
+    layout(
+      bargap = 0, hovermode = "closest", barmode = "overlay",
+      title = list(text = paste0("<b>", experiment_id, " ", group2, " vs ", group1, " Genome Plot</b>"),
+                   x = 0, xanchor = "left"),
+      margin = list(t = 90, l = 70, r = 30, b = 40)
+    )
+}
+
+
+# ---- Save genome plots ----
+if (isTRUE(params$generate_genome_plot)) {
+
+  for (i in seq_len(ncol(combinations))) {
+
+    out_file <- file.path(
+      out_dir,
+      paste0(
+        run_stamp, experiment_id, "_",
+        combinations[2, i], "_vs_", combinations[1, i],
+        "_Genome_Plot.html"
+      )
+    )
+
+    htmlwidgets::saveWidget(genome_input(res[[i]], combinations[1, i], combinations[2, i]), file = out_file)
+
+    # ---- Cleanup accessory files ----
+    unlink(sub("\\.html$", "_files", out_file), recursive = TRUE)
+  }
+}
+
+```
+
+```{r genome-out,include=FALSE}
+
+# ---- Build genome plots section for HTML ----
+genome_out <- NULL
+
+# ---- Message for outputs not selected for rendering ----
+if (!isTRUE(params$generate_genome_plot)) {
+  genome_out <- "Genome Plots not marked for rendering"
+} else {
+  genome_out <- paste0(
+    format(n_placed, big.mark = ","), " of ", format(nrow(cts), big.mark = ","),
+    " genes have coordinates on the selected chromosomes (", paste(genome_chrs, collapse = ", "), ").\n"
+  )
+}
+
+# ---- Render genome plots ----
+for (i in seq_len(ncol(combinations))) {
+
+  if (isTRUE(params$generate_genome_plot)) {
+
+    genome_out <- c(
+      genome_out,
+      knit_expand(
+        text = paste0("### ", combinations[2, i], " vs ", combinations[1, i])
+      )
+    )
+
+    genome_out <- c(
+      genome_out,
+      knit_expand(
+        text = "```{r genome{{i}},echo=FALSE,warning=FALSE}\ngenome_input(res[[{{i}}]], combinations[1, {{i}}], combinations[2, {{i}}])\n```\n"
+      )
+    )
+
+  } else {
+
+    genome_out <- c(genome_out, "")
+  }
+}
+
+```
+
+
+`r paste(knit(text = genome_out),collapse = '\n')`
 
 \newpage
 
