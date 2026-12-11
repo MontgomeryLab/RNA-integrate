@@ -59,6 +59,11 @@ params:
   generate_cosmic_plots: TRUE
   generate_slope_plots: TRUE
   slope_plot_classes: "ALG,CSR,miRNA,WAGO"
+
+  # --- Genome plot configuration (mRNA) ---
+  generate_genome_plot: FALSE
+  gtf: "path/to/annotation.gtf"
+  genome_chromosomes: "I,II,III,IV,V,X"
 ---
 
 ```{r setup,echo=FALSE,include=FALSE,warning=FALSE}
@@ -134,7 +139,10 @@ render_subpipeline <- function(rmd_path, output_file, pipeline_params, label) {
       input = rmd_path,
       output_file = output_file,
       params = pipeline_params,
-      envir = caller_env
+      envir = caller_env,
+      knit_root_dir = getwd(),
+      intermediates_dir = getwd(),
+      output_dir = getwd()
     ),
     error = function(e) {
       stop(
@@ -206,6 +214,11 @@ mrna_params <- build_deseq2_params(
   global_params = params
 )
 
+# ---- Genome plot settings (mRNA only) ----
+mrna_params$generate_genome_plot <- isTRUE(params$generate_genome_plot)
+mrna_params$gtf <- params$gtf
+mrna_params$genome_chromosomes <- params$genome_chromosomes
+
 integrative_params <- list(
   integrative_experiment_id = params$integrative_experiment_id,
   gene_table = params$gene_table,
@@ -216,7 +229,10 @@ integrative_params <- list(
   generate_statistical_analysis = params$generate_statistical_analysis,
   slope_plot_classes = params$slope_plot_classes,
   p_value_threshold = params$p_value_threshold,
-  fold_change_threshold = params$fold_change_threshold
+  fold_change_threshold = params$fold_change_threshold,
+  generate_genome_plot = isTRUE(params$generate_genome_plot),
+  gtf = params$gtf,
+  genome_chromosomes = params$genome_chromosomes
 )
 
 
@@ -240,6 +256,20 @@ if (identical(mrna_params$software_method, "counts_matrix")) {
 
 require_file(integrative_params$gene_table, "gene_table")
 
+if (integrative_params$generate_genome_plot) {
+  require_file(integrative_params$gtf, "gtf")
+}
+
+
+# ---- DESeq2 sub-pipeline Rmd (working directory, else ../Markdown_Pipeline next to this Rmd) ----
+deseq2_rmd <- "DESeq2_Report.Rmd"
+
+if (!file.exists(deseq2_rmd)) {
+  deseq2_rmd <- file.path(dirname(knitr::current_input(dir = TRUE)), "..", "Markdown_Pipeline", "DESeq2_Report.Rmd")
+}
+
+deseq2_rmd <- normalizePath(deseq2_rmd, mustWork = FALSE)
+
 
 # ---- Cleanup ----
 rm(params)
@@ -250,7 +280,7 @@ rm(params)
 
 # ---- Render small RNA DESeq2 pipeline ----
 render_subpipeline(
-  rmd_path = "DESeq2_Report.Rmd",
+  rmd_path = deseq2_rmd,
   output_file = paste0(
     format(Sys.Date(), "%d_%m_%y_"),
     small_rna_params$experiment_id,
@@ -282,7 +312,7 @@ colnames(small_rna_combinations) <- paste0(
 
 # ---- Render mRNA DESeq2 pipeline ----
 render_subpipeline(
-  rmd_path = "DESeq2_Report.Rmd",
+  rmd_path = deseq2_rmd,
   output_file = paste0(
     format(Sys.Date(), "%d_%m_%y_"),
     mrna_params$experiment_id,
@@ -298,6 +328,8 @@ mrna_dds <- dds
 mrna_cts <- cts
 mrna_cts_names <- cts_names
 mrna_common_names <- common_names
+mrna_class_names <- class_names
+mrna_sample_table <- sample_table
 mrna_res <- res
 mrna_combinations <- combinations
 
@@ -1683,6 +1715,95 @@ Because many small RNAs are associated with transcript destabilization or transl
 Plots are generated for experimental contrasts shared between both datasets and specified through the associated YAML parameter file.
 
 `r paste(knitr::knit_child(text = cosmic_plots_out, quiet = TRUE), collapse = '\n')`
+
+\newpage
+
+## Genome Plots {.tabset}
+
+Genome plots show the mRNA log₂ fold change of each gene at its position along each chromosome for each comparison shared across datasets. Gene positions are taken from the GTF file given in the YAML parameter file; genes are matched to the GTF by gene ID, or by gene name when the ID is not found. Fold changes and adjusted p-values are the mRNA DESeq2 results used above.
+
+Genes passing the adjusted p-value threshold are shown in <strong>red</strong> (up) or <strong>blue</strong> (down); all other genes are shown in light grey behind them. Bar width follows gene length, with a minimum of 0.2% of the chromosome (or 30 kb) so that short genes remain visible. Hover over a bar for the gene, fold change, adjusted p-value, condition means and coordinates; drag to zoom and double-click to reset.
+
+```{r genome-render,include=FALSE}
+
+# ---- Build genome plots section for HTML ----
+genome_plots_out <- NULL
+
+if (!integrative_params$generate_genome_plot) {
+  genome_plots_out <- "Genome Plots not marked for rendering"
+} else {
+
+  # ---- Genome plot setup (functions in Genome_Plot.R, next to DESeq2_Report.Rmd) ----
+  source(file.path(dirname(deseq2_rmd), "Genome_Plot.R"), local = TRUE)
+
+  gtf_genes <- genome_read_gtf(integrative_params$gtf)
+  genome_chrs <- genome_select_chromosomes(integrative_params$genome_chromosomes, gtf_genes)
+  chr_len <- genome_chr_lengths(gtf_genes)
+  mrna_gene_coords <- genome_match_coords(rownames(mrna_cts), gtf_genes)
+
+  # ---- mRNA mean normalized counts for one condition ----
+  mrna_condition_mean <- function(group) {
+    rowMeans(mrna_cts[, rownames(mrna_sample_table)[mrna_sample_table$condition == group], drop = FALSE])
+  }
+
+  # ---- mRNA genome plot for one comparison ----
+  mrna_genome_plot <- function(comparison_id) {
+
+    j <- which(colnames(mrna_combinations) == comparison_id)
+
+    genome_plot(
+      mrna_res[[j]], mrna_gene_coords, genome_chrs, chr_len,
+      mean1 = mrna_condition_mean(mrna_combinations[1, j]),
+      mean2 = mrna_condition_mean(mrna_combinations[2, j]),
+      group1 = mrna_combinations[1, j], group2 = mrna_combinations[2, j],
+      gene_names = mrna_cts_names, gene_classes = mrna_class_names,
+      p_value_threshold = integrative_params$p_value_threshold,
+      title = integrative_params$integrative_experiment_id
+    )
+  }
+
+  genome_plots_out <- paste0(
+    format(sum(mrna_gene_coords$chr %in% genome_chrs), big.mark = ","), " of ",
+    format(nrow(mrna_cts), big.mark = ","),
+    " mRNA genes have coordinates on the selected chromosomes (", paste(genome_chrs, collapse = ", "), ").\n"
+  )
+
+  for (i in seq_along(cross_comparisons)) {
+
+    if (!cross_comparisons[i] %in% colnames(mrna_combinations)) {
+      next
+    }
+
+    # ---- Save genome plot ----
+    genome_html_file <- file.path(
+      out_dir,
+      paste0(
+        integrative_params$integrative_experiment_id, "_",
+        cross_comparisons[i],
+        "_genome_plot.html"
+      )
+    )
+
+    htmlwidgets::saveWidget(mrna_genome_plot(cross_comparisons[i]), file = genome_html_file)
+    unlink(sub("\\.html$", "_files", genome_html_file), recursive = TRUE)
+
+    genome_plots_out <- c(
+      genome_plots_out,
+      knit_expand(text = paste0("### ", sub("_vs_", " vs ", cross_comparisons[i])))
+    )
+
+    genome_plots_out <- c(
+      genome_plots_out,
+      knit_expand(
+        text = "```{r genome-plot{{i}},echo=FALSE,warning=FALSE}\nmrna_genome_plot(cross_comparisons[{{i}}])\n```\n"
+      )
+    )
+  }
+}
+
+```
+
+`r paste(knitr::knit_child(text = genome_plots_out, quiet = TRUE), collapse = '\n')`
 
 \newpage
 

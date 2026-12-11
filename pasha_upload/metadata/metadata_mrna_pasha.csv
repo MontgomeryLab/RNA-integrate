@@ -1,0 +1,9 @@
+counts_file,sample_name,condition,control
+,wt_1,wt,TRUE
+,wt_2,wt,TRUE
+,wt_3,wt,TRUE
+,wt_4,wt,TRUE
+,pash-1_1,pash-1,FALSE
+,pash-1_2,pash-1,FALSE
+,pash-1_3,pash-1,FALSE
+,pash-1_4,pash-1,FALSE

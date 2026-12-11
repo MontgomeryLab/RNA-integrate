@@ -1,0 +1,53 @@
+---
+# ============================================================
+# DESeq2 Report — (DESeq2_Report.Rmd)  pash-1 vs wt, small RNA
+# ============================================================
+# Paths are relative to this folder (inputs are one level up); render from here (see ../README.md).
+
+# --- Run identity ---
+experiment_id: "srna_pasha"
+
+# --- Input data ---
+# tiny-count raw feature counts, one row per Feature ID (raw_counts/dedup_tinyrna_counts.py);
+# names and classes come from its Feature Name / Classifier columns
+software_method: "tiny_rna"
+counts_matrix: "../raw_counts/tinyrna_2026-10-22_20-08-03_feature_counts_dedup.csv"
+metadata: "../metadata/metadata_srna_pasha.csv"
+
+# --- Gene table ---
+# Not read for tiny_rna (names/classes come from the counts file)
+gene_table_method: "full_table"
+gene_table: ""
+
+# --- Core outputs (tables/plots toggles) ---
+generate_results_tables: TRUE
+generate_pca: TRUE
+generate_intra_condition: TRUE
+generate_mean_reads: TRUE
+generate_ma: TRUE
+generate_heatmap: TRUE
+
+# --- Mean reads: interactive behavior ---
+save_mean_reads_interactive: FALSE
+render_mean_reads_interactive: FALSE
+
+# --- Significance & styling thresholds ---
+p_value_threshold: 0.05
+fold_change_threshold: 1.3
+lower_transparency: 0.2
+upper_transparency: 0.9
+
+# --- Class-based styling ---
+customize_by_class: FALSE
+customize_by_significance: FALSE
+class_parameters: ""
+
+# --- Heatmap configuration ---
+heatmap_type: "all_classes"
+heatmap_selected_classes: ""
+
+# --- Genome plot configuration ---
+# Off: miRNA / small RNA features have no coordinates in the GTF
+generate_genome_plot: FALSE
+gtf: ""
+genome_chromosomes: ""

@@ -41,6 +41,11 @@ params:
    # --- Heatmap configuration ---
   heatmap_type: "complete | all_classes | selected_classes"
   heatmap_selected_classes: "class1 | class2"
+
+  # --- Genome plot configuration ---
+  generate_genome_plot: FALSE
+  gtf: "path/to/annotation.gtf"
+  genome_chromosomes: "I,II,III,IV,V,X"
 ---
 
 ```{r,echo=FALSE,include=FALSE,warning=FALSE}
@@ -1171,6 +1176,111 @@ for (i in seq_len(ncol(combinations))) {
 
 
 `r paste(knit(text = ma_out),collapse = '\n')`
+
+\newpage
+
+## Genome Plots {.tabset}
+
+Genome plots show the log₂ fold change of each gene at its position along each chromosome for a given contrast between experimental conditions. Gene positions are taken from the GTF file given in the YAML parameter file; genes are matched to the GTF by gene ID, or by gene name when the ID is not found.
+
+Genes passing the adjusted p-value threshold are shown in <strong>red</strong> (up) or <strong>blue</strong> (down); all other genes are shown in light grey behind them. Bar width follows gene length, with a minimum of 0.2% of the chromosome (or 30 kb) so that short genes remain visible. The plots are rendered with the <strong>plotly</strong> package: hover over a bar for the gene, fold change, adjusted p-value, condition means and coordinates; drag to zoom and double-click to reset.
+
+```{r,include=FALSE,message=FALSE}
+
+# ---- Genome plot setup (functions in Genome_Plot.R, next to this Rmd) ----
+if (isTRUE(params$generate_genome_plot)) {
+
+  source(file.path(dirname(knitr::current_input(dir = TRUE)), "Genome_Plot.R"), local = TRUE)
+
+  gtf_genes <- genome_read_gtf(params$gtf)
+  genome_chrs <- genome_select_chromosomes(params$genome_chromosomes, gtf_genes)
+  chr_len <- genome_chr_lengths(gtf_genes)
+  gene_coords <- genome_match_coords(rownames(cts), gtf_genes)
+
+  n_placed <- sum(gene_coords$chr %in% genome_chrs)
+}
+
+# ---- Genome plot for one contrast ----
+genome_input <- function(res, group1, group2) {
+
+  genome_plot(
+    res, gene_coords, genome_chrs, chr_len,
+    mean1 = rowMeans(cts[, rownames(sample_table)[which(sample_table == as.character(group1))], drop = FALSE]),
+    mean2 = rowMeans(cts[, rownames(sample_table)[which(sample_table == as.character(group2))], drop = FALSE]),
+    group1 = group1, group2 = group2,
+    gene_names = cts_names, gene_classes = class_names,
+    p_value_threshold = params$p_value_threshold, title = experiment_id
+  )
+}
+
+
+# ---- Save genome plots ----
+if (isTRUE(params$generate_genome_plot)) {
+
+  for (i in seq_len(ncol(combinations))) {
+
+    out_file <- file.path(
+      out_dir,
+      paste0(
+        run_stamp, experiment_id, "_",
+        combinations[2, i], "_vs_", combinations[1, i],
+        "_Genome_Plot.html"
+      )
+    )
+
+    htmlwidgets::saveWidget(genome_input(res[[i]], combinations[1, i], combinations[2, i]), file = out_file)
+
+    # ---- Cleanup accessory files ----
+    unlink(sub("\\.html$", "_files", out_file), recursive = TRUE)
+  }
+}
+
+```
+
+```{r genome-out,include=FALSE}
+
+# ---- Build genome plots section for HTML ----
+genome_out <- NULL
+
+# ---- Message for outputs not selected for rendering ----
+if (!isTRUE(params$generate_genome_plot)) {
+  genome_out <- "Genome Plots not marked for rendering"
+} else {
+  genome_out <- paste0(
+    format(n_placed, big.mark = ","), " of ", format(nrow(cts), big.mark = ","),
+    " genes have coordinates on the selected chromosomes (", paste(genome_chrs, collapse = ", "), ").\n"
+  )
+}
+
+# ---- Render genome plots ----
+for (i in seq_len(ncol(combinations))) {
+
+  if (isTRUE(params$generate_genome_plot)) {
+
+    genome_out <- c(
+      genome_out,
+      knit_expand(
+        text = paste0("### ", combinations[2, i], " vs ", combinations[1, i])
+      )
+    )
+
+    genome_out <- c(
+      genome_out,
+      knit_expand(
+        text = "```{r genome{{i}},echo=FALSE,warning=FALSE}\ngenome_input(res[[{{i}}]], combinations[1, {{i}}], combinations[2, {{i}}])\n```\n"
+      )
+    )
+
+  } else {
+
+    genome_out <- c(genome_out, "")
+  }
+}
+
+```
+
+
+`r paste(knit(text = genome_out),collapse = '\n')`
 
 \newpage
 
