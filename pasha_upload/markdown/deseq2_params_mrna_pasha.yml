@@ -2,7 +2,7 @@
 # ============================================================
 # DESeq2 Report — (DESeq2_Report.Rmd)  pash-1 vs wt, mRNA
 # ============================================================
-# Paths are relative to this folder (run_pasha.sh renders with this folder as the working directory).
+# Paths are relative to this folder (inputs are one level up); render from here (see ../README.md).
 
 # --- Run identity ---
 experiment_id: "mrna_pasha"
@@ -12,13 +12,13 @@ experiment_id: "mrna_pasha"
 # genome plot (the GTF has no gene names).
 # Columns mRNA295-302 are matched to the metadata rows by position.
 software_method: "counts_matrix"
-counts_matrix: "raw_counts/gene_counts_raw_WBGene.csv"
-metadata: "metadata/metadata_mrna_pasha.csv"
+counts_matrix: "../raw_counts/gene_counts_raw_WBGene.csv"
+metadata: "../metadata/metadata_mrna_pasha.csv"
 
 # --- Gene table ---
 # WBGene ID -> public name (from geneid2name.xlsx); no gene classes
 gene_table_method: "common_names_only"
-gene_table: "annotation/gene_names_WS279.csv"
+gene_table: "../annotation/gene_names_WS279.csv"
 
 # --- Core outputs (tables/plots toggles) ---
 generate_results_tables: TRUE
@@ -50,5 +50,5 @@ heatmap_selected_classes: ""
 # --- Genome plot configuration ---
 generate_genome_plot: TRUE
 # gene rows of the WS279 canonical GTF (gene coordinates only; the full 150 MB GTF also works)
-gtf: "annotation/WS279_gene_coordinates.gtf"
+gtf: "../annotation/WS279_gene_coordinates.gtf"
 genome_chromosomes: "I,II,III,IV,V,X"

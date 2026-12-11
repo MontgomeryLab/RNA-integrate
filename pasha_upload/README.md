@@ -2,41 +2,53 @@
 
 An example run of the RNA-integrate pipelines on *C. elegans* *pash-1* mutant vs wild-type data. It uses mRNA-seq raw gene counts (RSEM) and small RNA-seq raw feature counts (tinyRNA).
 
-The folder contains inputs only. Running `run_pasha.sh` produces:
+`markdown/` and `integrate/` each hold a copy of the pipeline code with the params for this example, so each report is rendered from inside its own folder. Running them produces:
 
 - a DESeq2 report for each dataset
 - an integrative report that pairs miRNAs with their predicted mRNA targets, with cosmic plots, slope plots, a sign test and a genome plot of the mRNA fold changes
 
 ## Running
 
-Run the script from this folder. It needs R with the packages listed in `Markdown_Pipeline/README.md` and `Integrative_Pipeline/README.md`, and pandoc.
+The commands need R with the packages listed in `Markdown_Pipeline/README.md` and `Integrative_Pipeline/README.md`, and pandoc. Run them one at a time.
 
 ```bash
-cd pasha_upload
-bash run_pasha.sh integrative   # integrative report (runs both DESeq2 analyses itself)
-bash run_pasha.sh mrna          # standalone mRNA DESeq2 report
-bash run_pasha.sh srna          # standalone small RNA DESeq2 report
-bash run_pasha.sh               # all three, one after the other
+# Integrative report (runs both DESeq2 analyses itself)
+cd pasha_upload/integrate
+Rscript -e 'rmarkdown::render("RNA_Integrate.Rmd", params = yaml::read_yaml("params_integrative_pasha_tier1.yml"))'
+
+# Standalone mRNA DESeq2 report (with genome plot)
+cd pasha_upload/markdown
+Rscript -e 'rmarkdown::render("DESeq2_Report.Rmd", params = yaml::read_yaml("deseq2_params_mrna_pasha.yml"), output_file = "DESeq2_Report_mrna_pasha.html")'
+
+# Standalone small RNA DESeq2 report
+cd pasha_upload/markdown
+Rscript -e 'rmarkdown::render("DESeq2_Report.Rmd", params = yaml::read_yaml("deseq2_params_srna_pasha.yml"), output_file = "DESeq2_Report_srna_pasha.html")'
 ```
 
-| Step | Rmd | Params | Output |
-|---|---|---|---|
-| `integrative` | `Integrative_Pipeline/RNA_Integrate.Rmd` | `params_integrative_pasha_tier1.yml` | `integrative_run/<dd_mm_yy>_Integrative_Report_pasha_tier1.html` |
-| `mrna` | `Markdown_Pipeline/DESeq2_Report.Rmd` | `deseq2_params_mrna_pasha.yml` | `<dd_mm_yy>_DESeq2_Report_mrna_pasha.html` |
-| `srna` | `Markdown_Pipeline/DESeq2_Report.Rmd` | `deseq2_params_srna_pasha.yml` | `<dd_mm_yy>_DESeq2_Report_srna_pasha.html` |
+The same commands can be run in RStudio after `setwd()` to the folder, without `Rscript -e`. `output_file` gives the two DESeq2 reports different names; without it both would be `DESeq2_Report.html` and the second would overwrite the first.
 
-- **Outputs:** each report comes with a `<timestamp>_<experiment_id>_output/` folder holding results tables, plots and a copy of the params. The integrative run also writes the reports of its two DESeq2 steps into `integrative_run/`. The Rmds are run from their repository folders and nothing is written there.
+Notes:
+
+- **Outputs:** each report is written into the folder it was rendered from, with a `<timestamp>_<experiment_id>_output/` folder holding results tables, plots and a copy of the params. The integrative run also writes the reports of its two DESeq2 steps into `integrate/`.
+- **Code copies:** the `.Rmd` and `Genome_Plot.R` files in `markdown/` and `integrate/` are copies of `Markdown_Pipeline/` and `Integrative_Pipeline/` from this branch. If those change, copy them again.
 - **Raw counts only:** both pipelines start from raw counts. DESeq2 normalizes them, so do not supply normalized or TPM values.
-- **Integrative vs standalone:** the `integrative` step does not need `mrna` or `srna` to be run first. Those two make separate reports. The standalone mRNA report shows gene names, while the integrative run's mRNA report shows WBGene IDs.
+- **Integrative vs standalone:** the integrative report does not need the standalone reports to be run first. Those make separate reports. The standalone mRNA report shows gene names, while the integrative run's mRNA report shows WBGene IDs.
 
 ## Folder layout
 
 ```
 pasha_upload/
-├── run_pasha.sh                          run script
-├── deseq2_params_mrna_pasha.yml          params: standalone mRNA DESeq2 report (with genome plot)
-├── deseq2_params_srna_pasha.yml          params: standalone small RNA DESeq2 report
-├── params_integrative_pasha_tier1.yml    params: integrative report
+├── README.md
+├── markdown/                                 standalone DESeq2 reports (run from here)
+│   ├── DESeq2_Report.Rmd                     copy of Markdown_Pipeline/DESeq2_Report.Rmd
+│   ├── Genome_Plot.R                         copy of Markdown_Pipeline/Genome_Plot.R
+│   ├── deseq2_params_mrna_pasha.yml          params: mRNA report (with genome plot)
+│   └── deseq2_params_srna_pasha.yml          params: small RNA report
+├── integrate/                                integrative report (run from here)
+│   ├── RNA_Integrate.Rmd                     copy of Integrative_Pipeline/RNA_Integrate.Rmd
+│   ├── DESeq2_Report.Rmd                     used by RNA_Integrate.Rmd for its two DESeq2 steps
+│   ├── Genome_Plot.R                         genome plot functions
+│   └── params_integrative_pasha_tier1.yml    params: integrative report
 ├── raw_counts/
 │   ├── gene_counts_raw_WBGene.csv
 │   ├── tinyrna_2026-10-22_20-08-03_feature_counts.csv
@@ -51,7 +63,7 @@ pasha_upload/
     └── WS279_gene_coordinates.gtf
 ```
 
-All file paths in the params are relative to this folder.
+The inputs are shared by both folders, so file paths in the params start with `../` (for example `../raw_counts/gene_counts_raw_WBGene.csv`).
 
 ## Inputs
 
@@ -99,7 +111,7 @@ In the integrative report the section comes between Cosmic Plots and Slope Plots
 
 ```yaml
 generate_genome_plot: TRUE
-gtf: "annotation/WS279_gene_coordinates.gtf"
+gtf: "../annotation/WS279_gene_coordinates.gtf"
 genome_chromosomes: "I,II,III,IV,V,X"   # "" = all chromosomes in the GTF
 ```
 

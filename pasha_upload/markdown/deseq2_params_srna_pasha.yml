@@ -2,7 +2,7 @@
 # ============================================================
 # DESeq2 Report — (DESeq2_Report.Rmd)  pash-1 vs wt, small RNA
 # ============================================================
-# Paths are relative to this folder (run_pasha.sh renders with this folder as the working directory).
+# Paths are relative to this folder (inputs are one level up); render from here (see ../README.md).
 
 # --- Run identity ---
 experiment_id: "srna_pasha"
@@ -11,8 +11,8 @@ experiment_id: "srna_pasha"
 # tiny-count raw feature counts, one row per Feature ID (raw_counts/dedup_tinyrna_counts.py);
 # names and classes come from its Feature Name / Classifier columns
 software_method: "tiny_rna"
-counts_matrix: "raw_counts/tinyrna_2026-10-22_20-08-03_feature_counts_dedup.csv"
-metadata: "metadata/metadata_srna_pasha.csv"
+counts_matrix: "../raw_counts/tinyrna_2026-10-22_20-08-03_feature_counts_dedup.csv"
+metadata: "../metadata/metadata_srna_pasha.csv"
 
 # --- Gene table ---
 # Not read for tiny_rna (names/classes come from the counts file)
