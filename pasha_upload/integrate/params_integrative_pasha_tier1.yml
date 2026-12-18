@@ -1,0 +1,70 @@
+# ============================================================
+# Integrative Report — (RNA_Integrate.Rmd)  pash-1 vs wt, miRNA -> target pairs (Tier 1)
+# ============================================================
+# Paths are relative to this folder (inputs are one level up); render from here (see ../README.md).
+
+# --- Run identity ---
+mrna_experiment_id: "mrna_pasha_t1"
+small_rna_experiment_id: "srna_pasha_t1"
+integrative_experiment_id: "integrative_pasha_t1"
+
+# --- Tabulation software ---
+mrna_software_method: "counts_matrix"
+small_rna_software_method: "tiny_rna"
+
+# --- Input data ---
+# mRNA: RSEM raw gene counts keyed by WBGene ID; columns mRNA295-302 matched to the metadata rows by position
+mrna_counts_matrix: "../raw_counts/gene_counts_raw_WBGene.csv"
+# sRNA: tiny-count raw feature counts, one row per Feature ID (raw_counts/dedup_tinyrna_counts.py)
+small_rna_counts_matrix: "../raw_counts/tinyrna_2026-10-22_20-08-03_feature_counts_dedup.csv"
+mrna_metadata: "../metadata/metadata_mrna_pasha.csv"
+small_rna_metadata: "../metadata/metadata_srna_pasha.csv"
+
+# --- Gene table ---
+# The one gene_table below goes to all three reports, and it is a pairs table, not an ID -> name table,
+# so the mRNA report shows WBGene IDs; the integrative tables and plots show Target_Name (gene names).
+# sRNA names / classes come from the tiny-count file.
+mrna_gene_table_method: "no_table"
+small_rna_gene_table_method: "full_table"
+# miRNA (MIMAT, = tiny-count Feature ID) -> target gene (WBGene ID, = mRNA counts row); TargetScan Tier 1 pairs.
+# Target_ID is the WBGene ID of the target (the original TargetScan table used gene names)
+gene_table: "../annotation/gene_table_mirna_pasha_tier1_WBGene.csv"
+
+# --- DESeq2 outputs ---
+generate_results_tables: TRUE
+generate_integrative_results_tables: TRUE
+generate_pca: TRUE
+generate_intra_condition: TRUE
+generate_mean_reads: TRUE
+save_mean_reads_interactive: TRUE
+generate_ma: TRUE
+generate_heatmap: TRUE
+heatmap_type: "all_classes"
+heatmap_selected_classes: ""
+
+# --- Significance thresholds ---
+p_value_threshold: 0.05
+fold_change_threshold: 1.3
+
+# --- Plot appearance ---
+lower_transparency: 0.2
+upper_transparency: 0.9
+customize_by_class: FALSE
+customize_by_significance: FALSE
+mrna_class_parameters: ""
+small_rna_class_parameters: ""
+
+# --- Integrative analysis ---
+# "" = every contrast present in both runs (here: pash-1_vs_wt)
+cross_comparisons: ""
+generate_cosmic_plots: TRUE
+generate_slope_plots: TRUE
+generate_statistical_analysis: TRUE
+# tinyRNA Classifier names; miRNAs are 5_miRNA after dedup
+slope_plot_classes: "5_miRNA"
+
+# --- Genome plot (mRNA) ---
+# Genome Plots section in the integrative report and the mRNA sub-report; gene rows of the WS279 GTF
+generate_genome_plot: TRUE
+gtf: "../annotation/WS279_gene_coordinates.gtf"
+genome_chromosomes: "I,II,III,IV,V,X"
