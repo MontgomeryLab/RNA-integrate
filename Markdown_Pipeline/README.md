@@ -355,3 +355,4 @@ If class information is unavailable, the pipeline automatically defaults to the 
 -   **Dr. Taiowa Montgomery** - 05/2021-present - Colorado State University - [taimontgomery](https://github.com/taimontgomery)
 -   **Spencer Kuhn** - 06/2021-present - Colorado State University - [smcguirekuhn](https://github.com/smcguirekuhn)
 -   **Paige Lillibridge** - 2025-present - Colorado State University - [paigelily](https://github.com/paigelily)
+-   **Shuo Liu** - 2026-present - Colorado State University - [ShuoLiuSS](https://github.com/ShuoLiuSS)
