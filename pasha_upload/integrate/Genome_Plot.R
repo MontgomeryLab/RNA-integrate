@@ -1,5 +1,5 @@
 # ============================================================
-# Genome plot functions (used by DESeq2_Report.Rmd)
+# Genome plot functions (genome_plot: DESeq2_Report.Rmd and RNA_Integrate.Rmd; genome_plot_overlay: RNA_Integrate.Rmd)
 # ============================================================
 # log2 fold change of each gene at its position along each chromosome, one plotly panel per chromosome.
 # Everything a plot needs is passed in as arguments, so these functions can be used outside DESeq2_Report.
@@ -182,5 +182,111 @@ genome_plot <- function(res, coords, chromosomes, chr_len, mean1, mean2, group1,
       title = list(text = paste0("<b>", title, " ", group2, " vs ", group1, " Genome Plot</b>"),
                    x = 0, xanchor = "left"),
       margin = list(t = 90, l = 70, r = 30, b = 40)
+    )
+}
+
+
+# ============================================================
+# Genome plot with sRNA overlay (used by RNA_Integrate.Rmd)
+# ============================================================
+# The mRNA bars of genome_plot(), plus one marker per sRNA -> target pair from the gene table. Each marker is
+# placed at its TARGET gene's position, with the sRNA log2 fold change on the same y axis as the mRNA bars, so
+# a regulating sRNA and its target can be read at the same locus (opposite signs = inverse change).
+# genome_plot() itself is unchanged; this function calls it and adds the marker traces to each chromosome panel.
+#
+# srna_pairs: one row per sRNA -> target pair with columns
+#             sRNA_ID, sRNA_Name, sRNA_Class, Target_ID, Target_Name,
+#             srna_mean, srna_log2FoldChange, srna_padj
+# Other arguments: as genome_plot() (mRNA results / coordinates / means for the same contrast)
+genome_plot_overlay <- function(res, coords, chromosomes, chr_len, mean1, mean2, group1, group2,
+                                gene_names, srna_pairs, gene_classes = NULL,
+                                p_value_threshold = 0.05, title = "") {
+
+  # ---- mRNA genome plot (bars) ----
+  p <- genome_plot(res, coords, chromosomes, chr_len, mean1, mean2, group1, group2,
+                   gene_names, gene_classes = gene_classes,
+                   p_value_threshold = p_value_threshold, title = title)
+
+  # ---- sRNA pairs placed at their target's coordinates ----
+  s <- data.frame(
+    srna_pairs,
+    coords[match(srna_pairs$Target_ID, rownames(coords)), c("chr", "start", "end", "strand")],
+    row.names = NULL,
+    stringsAsFactors = FALSE
+  )
+  s <- s[!is.na(s$chr) & s$chr %in% chromosomes & !is.na(s$srna_log2FoldChange), ]
+
+  s$sig <- !is.na(s$srna_padj) & s$srna_padj < p_value_threshold
+  s$mid <- (s$start + s$end) / 2
+
+  # ---- Hover text (paste0 needs at least one row) ----
+  s$hover <- character(nrow(s))
+  if (nrow(s) > 0) {
+    srna_fold_change <- ifelse(s$srna_log2FoldChange >= 0, 2 ^ s$srna_log2FoldChange,
+                               -1 / (2 ^ s$srna_log2FoldChange))
+    s$hover <- paste0(
+      "<b>", s$sRNA_Name, "</b> (sRNA)",
+      ifelse(s$sRNA_Name != s$sRNA_ID, paste0("<br>", s$sRNA_ID), ""),
+      "<br>Class: ", s$sRNA_Class,
+      "<br>sRNA log2FC: ", round(s$srna_log2FoldChange, 3),
+      "<br>sRNA fold change: ", round(srna_fold_change, 3),
+      "<br>sRNA padj: ", ifelse(is.na(s$srna_padj), "NA", signif(s$srna_padj, 3)),
+      "<br>sRNA mean: ", round(s$srna_mean, 1),
+      "<br><br>Target: <b>", s$Target_Name, "</b>",
+      ifelse(s$Target_Name != s$Target_ID, paste0(" (", s$Target_ID, ")"), ""),
+      "<br>Chr ", s$chr, ":", format(s$start, big.mark = ",", trim = TRUE),
+      "-", format(s$end, big.mark = ",", trim = TRUE), " (", s$strand, ")"
+    )
+  }
+
+  # ---- Marker style: significant sRNAs orange, others white (both diamonds, drawn over the bars) ----
+  srna_layers <- list(
+    list(sig = TRUE, name = paste0("sRNA padj < ", p_value_threshold),
+         marker = list(symbol = "diamond", size = 6, color = "#E08214", opacity = 0.8, line = list(color = "black", width = 0.8))),
+    list(sig = FALSE, name = "sRNA not significant",
+         marker = list(symbol = "diamond", size = 5, color = "white", opacity = 0.8, line = list(color = "#7F7F7F", width = 0.8)))
+  )
+
+  # ---- Add markers to each chromosome panel (subplot axes: x/y, x2/y2, ...) ----
+  # Empty layers are skipped; each legend entry is shown once, on the first panel that has that layer
+  legend_shown <- c(FALSE, FALSE)
+
+  for (k in seq_along(chromosomes)) {
+
+    axis_suffix <- if (k == 1) "" else as.character(k)
+    chr_srna <- s[s$chr == chromosomes[k], ]
+
+    for (l in seq_along(srna_layers)) {
+
+      layer <- srna_layers[[l]]
+      layer_srna <- chr_srna[chr_srna$sig == layer$sig, ]
+
+      if (nrow(layer_srna) == 0) {
+        next
+      }
+
+      p <- add_markers(
+        p, data = layer_srna, x = ~mid, y = ~srna_log2FoldChange,
+        xaxis = paste0("x", axis_suffix), yaxis = paste0("y", axis_suffix),
+        marker = layer$marker, name = layer$name, legendgroup = layer$name,
+        showlegend = !legend_shown[l], text = ~hover, hoverinfo = "text", inherit = FALSE
+      )
+      legend_shown[l] <- TRUE
+    }
+  }
+
+  # ---- Keep x axes untitled (add_markers would label them "mid") ----
+  untitled_axes <- setNames(rep(list(list(title = "")), length(chromosomes)),
+                            paste0("xaxis", c("", seq_along(chromosomes)[-1])))
+  p <- do.call(layout, c(list(p), untitled_axes))
+
+  # ---- Title and legend ----
+  p %>%
+    layout(
+      title = list(text = paste0("<b>", title, " ", group2, " vs ", group1,
+                                 " Genome Plot (mRNA bars, sRNA at target loci)</b>"),
+                   x = 0, xanchor = "left"),
+      showlegend = TRUE,
+      legend = list(orientation = "h", x = 1, xanchor = "right", y = 1, yanchor = "bottom")
     )
 }

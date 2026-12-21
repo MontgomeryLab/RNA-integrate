@@ -68,3 +68,5 @@ slope_plot_classes: "5_miRNA"
 generate_genome_plot: TRUE
 gtf: "../annotation/WS279_gene_coordinates.gtf"
 genome_chromosomes: "I,II,III,IV,V,X"
+# sRNA overlay: each miRNA -> target pair drawn as a diamond at the target gene's locus (sRNA log2FC, same axis)
+genome_srna_overlay: TRUE
