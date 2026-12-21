@@ -194,6 +194,9 @@ genome_plot <- function(res, coords, chromosomes, chr_len, mean1, mean2, group1,
 # a regulating sRNA and its target can be read at the same locus (opposite signs = inverse change).
 # genome_plot() itself is unchanged; this function calls it and adds the marker traces to each chromosome panel.
 #
+# In the integrative report, the Plot button next to the results-table search box filters this plot to the
+# matching pairs (diamonds) and their target genes (bars); see the <script> at the end of RNA_Integrate.Rmd.
+#
 # srna_pairs: one row per sRNA -> target pair with columns
 #             sRNA_ID, sRNA_Name, sRNA_Class, Target_ID, Target_Name,
 #             srna_mean, srna_log2FoldChange, srna_padj
@@ -218,6 +221,14 @@ genome_plot_overlay <- function(res, coords, chromosomes, chr_len, mean1, mean2,
 
   s$sig <- !is.na(s$srna_padj) & s$srna_padj < p_value_threshold
   s$mid <- (s$start + s$end) / 2
+
+  # ---- Search key for the integrative report's Plot button ("sRNA|||mRNA", as in the cosmic / slope plots) ----
+  # Empty for pairs that are not in the Integrative Results Tables (a missing sRNA or target statistic),
+  # so a search shows only pairs listed in the table
+  target_row <- match(s$Target_ID, rownames(res))
+  in_table <- !is.na(s$srna_mean) & !is.na(s$srna_padj) &
+    !is.na(res$log2FoldChange[target_row]) & !is.na(res$padj[target_row])
+  s$key <- ifelse(in_table, paste(s$sRNA_Name, s$Target_Name, sep = "|||"), "")
 
   # ---- Hover text (paste0 needs at least one row) ----
   s$hover <- character(nrow(s))
@@ -269,7 +280,7 @@ genome_plot_overlay <- function(res, coords, chromosomes, chr_len, mean1, mean2,
         p, data = layer_srna, x = ~mid, y = ~srna_log2FoldChange,
         xaxis = paste0("x", axis_suffix), yaxis = paste0("y", axis_suffix),
         marker = layer$marker, name = layer$name, legendgroup = layer$name,
-        showlegend = !legend_shown[l], text = ~hover, hoverinfo = "text", inherit = FALSE
+        showlegend = !legend_shown[l], text = ~hover, hoverinfo = "text", customdata = ~key, inherit = FALSE
       )
       legend_shown[l] <- TRUE
     }
@@ -280,9 +291,10 @@ genome_plot_overlay <- function(res, coords, chromosomes, chr_len, mean1, mean2,
                             paste0("xaxis", c("", seq_along(chromosomes)[-1])))
   p <- do.call(layout, c(list(p), untitled_axes))
 
-  # ---- Title and legend ----
+  # ---- Title and legend (meta marks this plot for the integrative report's Plot button) ----
   p %>%
     layout(
+      meta = "genome_srna_overlay",
       title = list(text = paste0("<b>", title, " ", group2, " vs ", group1,
                                  " Genome Plot (mRNA bars, sRNA at target loci)</b>"),
                    x = 0, xanchor = "left"),

@@ -1700,6 +1700,47 @@ Integrative Results Tables summarize differential expression metrics for each va
 
 Only target pairs with valid differential expression statistics in both datasets are retained. Genes lacking calculable fold-change estimates or adjusted p-values are excluded from integrative analysis. Small RNA class assignments are obtained from the imported gene table, whereas normalized expression values and differential expression statistics are derived directly from the DESeq2 output.
 
+```{=html}
+<!-- Search tips for the results-table search box (text only; the search itself is the <script> at the end of this file) -->
+<p>The search box accepts patterns (regular expressions, not case-sensitive), e.g. <code>alg-1|ceh-14</code> shows rows with either gene. The <strong>Plot</strong> button next to it applies the same search to the cosmic, slope and genome plots.</p>
+<details style="margin-bottom:1em;">
+<summary style="cursor:pointer; font-weight:bold;">Search tips</summary>
+<table class="table table-condensed" style="width:auto; margin-top:0.5em;">
+<thead><tr><th>Mark</th><th>Meaning</th><th>Example</th><th>Finds</th></tr></thead>
+<tbody>
+<tr><td>(none)</td><td>plain text, anywhere in the row</td><td><code>alg-1</code></td><td>alg-1, alg-10, alg-11, …</td></tr>
+<tr><td><code>|</code></td><td>OR</td><td><code>alg-1|ceh-14</code></td><td>rows with either gene</td></tr>
+<tr><td><code>.*</code></td><td>anything in between (both, in this order)</td><td><code>let-7-5p.*lin-41</code></td><td>let-7-5p paired with lin-41</td></tr>
+<tr><td><code>\b</code></td><td>start or end of a name</td><td><code>\balg-1\b</code></td><td>exactly alg-1, not alg-10</td></tr>
+<tr><td><code>( )</code></td><td>group</td><td><code>\b(alg-1|alg-2)\b</code></td><td>exactly alg-1 or alg-2</td></tr>
+<tr><td><code>[ ]</code></td><td>any one character from the list</td><td><code>miR-23[0-9]</code></td><td>miR-230 … miR-239</td></tr>
+<tr><td><code>\d</code></td><td>any digit</td><td><code>miR-\d\d-</code></td><td>two-digit miRNAs (miR-34-, miR-84-, …)</td></tr>
+<tr><td><code>.</code></td><td>any single character</td><td><code>let-.-5p</code></td><td>let-7-5p, …</td></tr>
+<tr><td><code>\.</code></td><td>a real dot</td><td><code>0\.89</code></td><td>the value 0.89</td></tr>
+</tbody>
+</table>
+<table class="table table-condensed" style="width:auto;">
+<thead><tr><th>Goal</th><th>Type</th></tr></thead>
+<tbody>
+<tr><td>Several genes</td><td><code>alg-1|ceh-14|lin-41</code></td></tr>
+<tr><td>Several genes, exact names</td><td><code>\b(alg-1|ceh-14|lin-41)\b</code></td></tr>
+<tr><td>One sRNA and all its targets</td><td><code>\blet-7-5p\b</code></td></tr>
+<tr><td>One target and all its sRNAs</td><td><code>\blin-41\b</code></td></tr>
+<tr><td>One specific pair</td><td><code>let-7-5p.*\blin-41\b</code></td></tr>
+<tr><td>A miRNA family</td><td><code>\bmiR-2-</code></td></tr>
+<tr><td>sRNA column starts with …</td><td><code>^\d+\s+miR-2</code></td></tr>
+</tbody>
+</table>
+<ul>
+<li>Use <code>\b</code> rather than <code>^</code> / <code>$</code>: each table row starts with the row number and ends with the mRNA adjusted p-value, so <code>^miR-2</code> finds nothing.</li>
+<li>No spaces around <code>|</code>: <code>alg-1 | ceh-14</code> searches for "alg-1 " or " ceh-14".</li>
+<li>To match one of <code>. * + ? ( ) [ ] { } | \ ^ $</code> literally, put <code>\</code> before it (e.g. <code>\.</code>).</li>
+<li>Patterns built from <code>\b</code>, <code>|</code>, <code>.*</code> and <code>( )</code> work in both the table and the plots; patterns using the row number (<code>^\d+\s+…</code>) work in the table only.</li>
+<li>An incomplete pattern (e.g. an unclosed <code>(</code>) shows no rows. Clear the box and press <strong>Plot</strong> to show all points again.</li>
+</ul>
+</details>
+```
+
 `r paste(knitr::knit_child(text = integrative_results_tables_out, quiet = TRUE), collapse = '\n')`
 
 \newpage
@@ -1726,7 +1767,7 @@ Genome plots show the mRNA log₂ fold change of each gene at its position along
 
 Genes passing the adjusted p-value threshold are shown in <strong>red</strong> (up) or <strong>blue</strong> (down); all other genes are shown in light grey behind them. Bar width follows gene length, with a minimum of 0.2% of the chromosome (or 30 kb) so that short genes remain visible. Hover over a bar for the gene, fold change, adjusted p-value, condition means and coordinates; drag to zoom and double-click to reset.
 
-When `genome_srna_overlay` is TRUE, each sRNA → target pair from the gene table is added as a diamond placed at its <strong>target gene's</strong> position, with the sRNA log₂ fold change on the same axis as the mRNA bars (<strong>orange</strong>: sRNA adjusted p-value below the threshold; <strong>white</strong>: not significant). An sRNA and its target changing in opposite directions appear on opposite sides of zero at the same locus. Hover over a diamond for the sRNA, its class and statistics, and its target.
+When `genome_srna_overlay` is TRUE, each sRNA → target pair from the gene table is added as a diamond placed at its <strong>target gene's</strong> position, with the sRNA log₂ fold change on the same axis as the mRNA bars (<strong>orange</strong>: sRNA adjusted p-value below the threshold; <strong>white</strong>: not significant). An sRNA and its target changing in opposite directions appear on opposite sides of zero at the same locus. Hover over a diamond for the sRNA, its class and statistics, and its target. The <strong>Plot</strong> button next to the Integrative Results Tables search box also filters this plot: only the matching sRNA → target pairs listed in the table and their target genes are shown (clear the search and press Plot again to show all).
 
 ```{r genome-render,include=FALSE}
 
@@ -2019,6 +2060,44 @@ Statistical Analysis provides a quantitative summary of global small RNA–mRNA 
     });
   }
 
+  // ---- Genome plot update (genome_plot_overlay in Genome_Plot.R) ----
+  // Diamonds (sRNA -> target pairs, customdata "sRNA|||mRNA") are shown when they match the search;
+  // mRNA bars are shown when a visible diamond sits on them (same panel axis and x position = the target gene).
+  // Hidden points get y = null; an empty search restores all points.
+  function updateGenome(div, regex) {
+    saveOriginals(div);
+    var origYArr = origY.get(div);
+    var shownTargets = {};
+    var newYs = [];
+
+    div.data.forEach(function (trace, ti) {
+      var baseY = origYArr[ti] || [];
+      if (!regex || trace.type === 'bar' || !trace.customdata) {
+        newYs[ti] = baseY.slice();
+        return;
+      }
+      var axis = trace.xaxis || 'x';
+      newYs[ti] = baseY.map(function (yval, pi) {
+        var cd = String(trace.customdata[pi] || '');
+        if (cd === '' || !regex.test(cd)) return null;
+        shownTargets[axis + ':' + trace.x[pi]] = true;
+        return yval;
+      });
+    });
+
+    if (regex) {
+      div.data.forEach(function (trace, ti) {
+        if (trace.type !== 'bar') return;
+        var axis = trace.xaxis || 'x';
+        newYs[ti] = (origYArr[ti] || []).map(function (yval, pi) {
+          return shownTargets[axis + ':' + trace.x[pi]] ? yval : null;
+        });
+      });
+    }
+
+    Plotly.restyle(div, { y: newYs }, div.data.map(function (t, ti) { return ti; }));
+  }
+
   // ---- Identify and update all plots ----
   function applySearch(searchTerm) {
     var regex = null;
@@ -2028,6 +2107,10 @@ Statistical Analysis provides a quantitative summary of global small RNA–mRNA 
 
     document.querySelectorAll('.js-plotly-plot').forEach(function (div) {
       if (!div.data || !div.data.length) return;
+      if (div.layout && div.layout.meta === 'genome_srna_overlay') {
+        updateGenome(div, regex);
+        return;
+      }
       var t0 = div.data[0];
       if (!t0.customdata) return;
 
@@ -2059,7 +2142,7 @@ Statistical Analysis provides a quantitative summary of global small RNA–mRNA 
       if (!input._plotBtnAdded) {
         var btn = document.createElement('button');
         btn.textContent = 'Plot';
-        btn.title = 'Update scatter and slope plots based on current search';
+        btn.title = 'Update scatter, slope and genome (sRNA overlay) plots based on current search';
         btn.style.cssText = [
           'margin-left:8px',
           'padding:3px 14px',
